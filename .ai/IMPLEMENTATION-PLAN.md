@@ -7,38 +7,38 @@
 **Goal:** Improve the Diawur Link dashboard UX and add lightweight features, and
 tidy the repo structure to match `AGENTS.md`.
 
-**Architecture:** Nuxt 3 SPA/SSR dashboard backed by direct Supabase client calls.
-Two primitives (`AppButton`, `AppToast`) plus a data composable (`useShortlinks`)
-replace ad-hoc UI. Redirect pages gain OG meta; `/api/new` is hardened; schema and
-RLS are version-controlled; CI runs the quality gate.
+**Architecture:** Nuxt 3 dashboard backed by direct Supabase client calls. Two
+primitives (`AppButton`, `AppToast`) plus a data composable (`useShortlinks`)
+replace ad-hoc UI. Redirect plumbing is cleaned; `/api/new` is hardened; schema
+and RLS are version-controlled; CI runs the quality gate.
 
 **Tech Stack:** Nuxt 3, Vue 3 + TypeScript, Pug, TailwindCSS, SCSS, HeadlessUI,
-PrimeVue (Calendar), Supabase, Zod, Vercel.
+PrimeVue (Calendar), Supabase, Zod, Vercel, Bun.
 
 **Spec:** `.ai/DESIGN.md`
 
 ## Global Constraints
 
 - Nuxt 3 + Tailwind + SCSS + Pug; Supabase; Vercel. Reuse existing UI libs.
-- No new runtime dependencies unless a task explicitly says so.
-- `bun` may be absent on the WSL host → use `npx eslint .`, `npx nuxi typecheck`,
-  `npx nuxt build`, `npx nuxt dev`. If `bun` exists, `bun run <script>` is fine.
-- Workers **must not** run `git commit`/`git push`. The planner commits and merges.
+- **No new runtime dependencies.**
+- `bun` **is** available (v1.4.5, on PATH). Use `bun run lint` / `bun run typecheck`
+  / `bun run build` / `bun run dev --port <port>`. `npx` equivalents also work.
+- Dependencies are pre-installed in both worktrees (`bun install --frozen-lockfile`).
+  Do **not** modify `bun.lockb` or add `package-lock.json`.
+- Workers **must not** run `git commit`/`git push`; the planner commits and merges.
 - Workers **must not** modify `.ai/*`, `docs/*`, `README.md`, or `AGENTS.md`.
-- Workers report only in `.ai/STATUS.md` (own block).
-- Every task ends with `npx eslint .` and `npx nuxi typecheck` passing.
-- DoD additionally requires `npx nuxt build` success + Playwright MCP flow check
-  + Brave DevTools console/SEO check where applicable.
+  The planner records status in `.ai/STATUS.md`; workers report via their reply.
+- Every task ends with `bun run lint` and `bun run typecheck` passing.
 
 ## Review Focus
 
-Pinned by the hand-checks in each worker's DoD (no test framework exists):
+Pinned by each worker's DoD hand-checks (no test framework exists):
 
 1. Empty list → empty state (not an endless spinner).
 2. Expired link → `Expired` badge; excluded from `Active`; present in `All`.
-3. Invalid/malicious input (`javascript:`, spaces, >10-char slug) → inline error, no insert.
+3. Invalid/malicious input (`javascript:`, whitespace, >10-char slug) → inline error, no insert.
 4. Very long destination URL → wraps/truncates without layout break.
-5. Duplicate custom slug → friendly error from the DB unique violation.
+5. Duplicate custom slug → friendly error from DB unique violation (`23505`).
 6. Mobile ≤390px → shell, list, dialogs usable.
 
 ---
@@ -52,26 +52,24 @@ Pinned by the hand-checks in each worker's DoD (no test framework exists):
 | `composables/useShortlinks.ts` | Create | Reactive list state + CRUD + loading/error |
 | `composables/useToast.ts` | Create | Toast queue (Nuxt `useState`) + `toast()` |
 | `components/AppButton.vue` | Create | Button primitive (variant/size) |
-| `components/AppToast.vue` | Create | Render toast queue |
+| `components/AppToast.vue` | Create | Render toast queue + `aria-live` |
 | `components/LinkItem.vue` | Modify | Row: URL, expiry, badge, icon actions |
 | `components/ShortlinkList.vue` | Modify | Search/filter/paginate + create/edit/QR dialogs |
 | `pages/dashboard.vue` | Modify | Auth gate + shell (header, logout) |
 | `assets/dashboard.scss` | Modify | Scoped, token-based styles |
-| `nuxt.config.ts` | Modify | Register toast component (if needed) only |
 
 ### Worker 2 — `../wt-worker-2` (branch `worker/2-api-quality`)
 
 | File | Create/Modify | Responsibility |
 |---|---|---|
-| `components/RedirectView.vue` | Modify | OG meta from resolved link |
-| `pages/[short].vue`, `pages/[first]/[short].vue`, `pages/[first]/[second]/[short].vue` | Modify | Pass props for OG if needed |
-| `pages/blog/[short].vue` | Modify | Rebrand dictionary `baseUrl` |
-| `pages/gh/[short].vue` | Modify | Rebrand GitHub owner |
-| `server/api/new.post.ts` | Modify | HTTP status, Zod validation, `BASE_URL` fallback |
-| `supabase/migrations/0001_init.sql` | Create | Version-controlled schema + RLS |
-| `.github/workflows/ci.yml` | Create | lint + typecheck + build |
-| `package.json` | Modify | Add `engines`/scripts only if needed |
-| `types/supabase.ts` | Modify | Keep in sync (expected no change) |
+| `components/RedirectView.vue` | Modify | Clean redirect (drop stray throw) |
+| `composables/useExternalRedirect.ts` | Modify | Default URL as a `const`; drop post-redirect throw |
+| `pages/[short].vue`, `pages/[first]/[short].vue`, `pages/[first]/[second]/[short].vue` | Modify | Remove dead/undefined props |
+| `pages/blog/[short].vue` | Modify | `baseUrl` as a `const` |
+| `pages/gh/[short].vue` | Modify | Owner `const` + validate `short` |
+| `server/api/new.post.ts` | Modify | HTTP status, Zod (http/https refine), `BASE_URL` fallback |
+| `supabase/migrations/20251210120000_init.sql` | Create | Idempotent schema + RLS |
+| `.github/workflows/ci.yml` | Create | lint + typecheck + build on Bun |
 
 ---
 
@@ -79,203 +77,160 @@ Pinned by the hand-checks in each worker's DoD (no test framework exists):
 
 ### Task 1.1: Toast primitive
 
-**Files:**
-- Create: `composables/useToast.ts`
-- Create: `components/AppToast.vue`
+**Files:** Create `composables/useToast.ts`, `components/AppToast.vue`
 
 **Interfaces:**
 - Produces: `useToast(): { toasts: Ref<Toast[]>, toast(message: string): void }`,
-  `Toast = { id: number, message: string }`.
+  `Toast = { id: number, message: string }`. IDs come from a module counter, not `Date.now()`.
+- Consumes: nothing.
 
-- [ ] **Step 1:** Write `composables/useToast.ts` using `useState<Toast[]>('toasts', () => [])`;
-  `toast(message)` pushes `{ id: Date.now(), message }` and removes it after 3000ms.
-- [ ] **Step 2:** Write `components/AppToast.vue` — fixed bottom-right stack,
-  `v-for` over `toasts`, Tailwind zinc styling, auto-render (no manual DOM).
+- [ ] **Step 1:** `useState<Toast[]>('toasts', () => [])`; `toast(msg)` pushes `{ id: nextId++, message }` and removes after 3000ms.
+- [ ] **Step 2:** `AppToast.vue` — fixed bottom-right stack, `aria-live="polite"`, zinc styling, auto-render (no manual DOM).
 - [ ] **Step 3:** Mount `AppToast` once in `pages/dashboard.vue`.
-- [ ] **Step 4:** Verify: `npx eslint . && npx nuxi typecheck` → pass.
+- [ ] **Step 4:** Verify: `bun run lint && bun run typecheck` → pass.
 
 ### Task 1.2: `AppButton` primitive
 
-**Files:**
-- Create: `components/AppButton.vue`
+**Files:** Create `components/AppButton.vue`
 
 **Interfaces:**
+- Produces: props `variant?: 'primary'|'ghost'|'danger'`, `size?: 'sm'|'md'`, `loading?: boolean`.
 - Consumes: nothing.
-- Produces: props `variant?: 'primary'|'ghost'|'danger'`, `size?: 'sm'|'md'`,
-  `loading?: boolean`; emits native click. Renders `<button>` with variant classes.
 
-- [ ] **Step 1:** Write `AppButton.vue` — Tailwind variants: primary (emerald),
-  ghost (zinc), danger (red); `:disabled="loading || $attrs.disabled"`; hover +
-  focus-visible ring; spinner when `loading`.
-- [ ] **Step 2:** Verify: `npx eslint . && npx nuxi typecheck` → pass.
+- [ ] **Step 1:** Tailwind variants (emerald/zinc/red); `:disabled="loading || $attrs.disabled"`; hover + `focus-visible:ring`; spinner when `loading`.
+- [ ] **Step 2:** Verify: `bun run lint && bun run typecheck` → pass.
 
 ### Task 1.3: `useShortlinks` data composable
 
-**Files:**
-- Create: `composables/useShortlinks.ts`
+**Files:** Create `composables/useShortlinks.ts`
 
 **Interfaces:**
-- Produces: `useShortlinks(): { links, loading, error, refresh(), create({short?, link, expire?}), update(id, patch), remove(id) }`
-  where `links: Ref<Shortlink[]>`, `error: Ref<string|null>`.
-  `create` auto-generates nanoid(2) when `short` is empty; retries on collision.
-- Consumes: `useSupabaseClient<Database>()`, `Shortlink` type.
+- Produces: `useShortlinks(): { links, loading, error, refresh(), create({short?, link, expire?}), update(id, patch), remove(id) }`; `links: Ref<Shortlink[]>`, `loading: Ref<boolean>` (starts `true`), `error: Ref<string|null>`.
+- Consumes: `useSupabaseClient<Database>()`, `Shortlink` type. Keep DB `expire` as ISO `string | null`; convert only at the Calendar boundary.
 
-- [ ] **Step 1:** Load initial list with `order('created_at', { ascending: false })`;
-  set `loading`/`error` in `refresh()`.
-- [ ] **Step 2:** Implement `create/update/remove` mutating `links` locally on success
-  and rethrowing Supabase errors as friendly messages.
-- [ ] **Step 3:** Verify: `npx eslint . && npx nuxi typecheck` → pass.
+- [ ] **Step 1:** `refresh()`: `order('created_at', { ascending: false })`; set `loading`/`error`. No module-scope user data.
+- [ ] **Step 2:** `create()`: generate `nanoid(2)` when `short` empty; on unique violation `23505` retry the **generated** code up to N times, then throw a clear message. **Custom** slugs are not retried — `23505` maps to "That slug is taken".
+- [ ] **Step 3:** `update/remove` mutate `links` on success; rethrow Supabase errors as friendly messages.
+- [ ] **Step 4:** Verify: `bun run lint && bun run typecheck` → pass.
 
 ### Task 1.4: Rework `ShortlinkList` (search, filter, pagination, states)
 
-**Files:**
-- Modify: `components/ShortlinkList.vue`
+**Files:** Modify `components/ShortlinkList.vue`
 
-**Interfaces:**
-- Consumes: `useShortlinks`, `useToast`, `AppButton`, `LinkItem`.
+**Interfaces:** Consumes `useShortlinks`, `useToast`, `AppButton`, `LinkItem`.
 
-- [ ] **Step 1:** Replace top-level Supabase query with `useShortlinks`.
-- [ ] **Step 2:** Add debounced search (short + link), status filter tabs
-  (All/Active/Expired), client-side pagination (page size 10, prev/next + count).
-- [ ] **Step 3:** Add loading (skeleton), empty (`No links yet`), and error branches.
-- [ ] **Step 4:** Verify: `npx eslint . && npx nuxi typecheck` → pass.
+- [ ] **Step 1:** Replace top-level Supabase query with `useShortlinks` (refresh on mount).
+- [ ] **Step 2:** Derive filtered/search results with a **`computed`** (no debounce timer); status filter tabs All/Active/Expired.
+- [ ] **Step 3:** Client-side pagination (page size 10); **clamp the page** after filter/delete/change.
+- [ ] **Step 4:** Loading (skeleton), empty (`No links yet`), and error branches.
+- [ ] **Step 5:** Verify: `bun run lint && bun run typecheck` → pass.
 
 ### Task 1.5: Create form — auto code, custom slug, validation
 
-**Files:**
-- Modify: `components/ShortlinkList.vue`
+**Files:** Modify `components/ShortlinkList.vue`
 
-**Interfaces:**
-- Slug regex `^[a-zA-Z0-9_-]{1,10}$`; URL must parse with `http`/`https`.
+**Interfaces:** Slug regex `^[a-zA-Z0-9_-]{1,10}$`; URL must refine to protocol `http:`/`https:`.
 
-- [ ] **Step 1:** Auto-generate 2-char code via `nanoid(2)` with a "regenerate" button.
-- [ ] **Step 2:** Optional custom slug input; validate slug + URL with Zod before submit;
-  show inline error; disable submit while saving.
-- [ ] **Step 3:** On Supabase unique-violation error, show "That slug is taken".
-- [ ] **Step 4:** Verify: `npx eslint .` + hand-check Review Focus #3 and #5.
+- [ ] **Step 1:** Auto-generate 2-char code (`nanoid(2)`) with a "regenerate" button.
+- [ ] **Step 2:** Optional custom slug; validate slug + URL with Zod before submit. URL: parse and require `http:`/`https:` (do **not** trust `z.string().url()` alone); reject whitespace. Show inline error; disable submit while saving.
+- [ ] **Step 3:** On `23505`, show "That slug is taken".
+- [ ] **Step 4:** Verify: `bun run lint` + hand-check Review Focus #3, #5.
 
-### Task 1.6: Edit dialog — add expiry field
+### Task 1.6: Edit dialog — expiry field (bug fix)
 
-**Files:**
-- Modify: `components/ShortlinkList.vue`
+**Files:** Modify `components/ShortlinkList.vue`
 
-- [ ] **Step 1:** Add PrimeVue `PCalendar` for `expire` (nullable) in the edit dialog;
-  persist as ISO string or `null` on clear.
-- [ ] **Step 2:** Verify: `npx eslint .` + hand-check expiry round-trips.
+- [ ] **Step 1:** Add PrimeVue `PCalendar` for `expire`; persist as ISO string, or **explicitly `null`** on clear (omitting the field would preserve the old value).
+- [ ] **Step 2:** Verify: `bun run lint` + hand-check expiry round-trips (set, change, clear).
 
 ### Task 1.7: `LinkItem` — badge, expiry, icon actions
 
-**Files:**
-- Modify: `components/LinkItem.vue`
+**Files:** Modify `components/LinkItem.vue`
 
-- [ ] **Step 1:** Show short URL (`origin/short`), destination, expiry date.
-- [ ] **Step 2:** Add status badge (`Active` emerald / `Expired` zinc) computed from `expire`.
-- [ ] **Step 3:** Icon actions (copy, open, edit, QR, delete) with `title` tooltips,
-  hover/focus states, consistent spacing.
-- [ ] **Step 4:** Handle long URLs (break/truncate). Verify: `npx eslint .` + hand-check #4.
+- [ ] **Step 1:** Show short URL (`origin/short`), destination, expiry date; short-destination rows stay readable.
+- [ ] **Step 2:** Status badge (`Active` emerald / `Expired` zinc), computed from `expire` with the same `<=now` rule used by the filter.
+- [ ] **Step 3:** Icon actions (copy, open, edit, QR, delete) with `title` tooltips, hover/focus states, consistent spacing.
+- [ ] **Step 4:** Long URLs wrap/truncate comfortably. Verify: `bun run lint` + hand-check #4.
 
-### Task 1.8: QR modal download + shell + styles
+### Task 1.8: QR download + shell + styles
 
-**Files:**
-- Modify: `components/ShortlinkList.vue` (QR modal)
-- Modify: `pages/dashboard.vue` (header, logout)
-- Modify: `assets/dashboard.scss` (tokens, scoping)
+**Files:** Modify `components/ShortlinkList.vue` (QR), `pages/dashboard.vue`, `assets/dashboard.scss`
 
-- [ ] **Step 1:** Add "Download PNG" to the QR modal (`<a download>` on the data URL).
-- [ ] **Step 2:** Add shell header: brand, user email, logout button.
-- [ ] **Step 3:** Convert `dashboard.scss` to tokens; scope resets so nothing leaks.
-- [ ] **Step 4:** Verify: `npx eslint . && npx nuxi typecheck` → pass; responsive check #6.
+- [ ] **Step 1:** "Download PNG" in the QR modal (`<a download>` on the data URL).
+- [ ] **Step 2:** Shell header: brand, user email, logout.
+- [ ] **Step 3:** Convert `dashboard.scss` to tokens; scope resets so the dashboard look is unchanged and nothing leaks.
+- [ ] **Step 4:** Verify: `bun run lint && bun run typecheck`; responsive check #6.
 
 ### Worker 1 DoD
 
-- [ ] `npx eslint .` exits 0
-- [ ] `npx nuxi typecheck` exits 0
-- [ ] `npx nuxt build` succeeds
-- [ ] `npx nuxt dev` on a **dedicated port** (e.g. `--port 3101`) with `.env`
-- [ ] Playwright MCP: create (auto + custom slug), search, filter, paginate, edit expiry, delete, copy, QR download — all pass; Review Focus #1–#6 checked
-- [ ] Brave DevTools: no console errors on `/dashboard`; mobile emulation screenshot
-- [ ] Status block updated in `.ai/STATUS.md`
+- [ ] `bun run lint` exits 0 · `bun run typecheck` exits 0 · `bun run build` succeeds
+- [ ] `bun run dev --port 3101` with `.env`; **unauthenticated** `/dashboard` shows login button
+- [ ] Playwright MCP: login button renders; public/redirect routes reachable; **no SEO check**
+- [ ] **Manual (owner)** authed CRUD checklist: create (auto + custom slug), search, filter, paginate (>10 rows), edit expiry (set/change/clear), delete, copy, QR download — Review Focus #1–#6 confirmed
+- [ ] Brave DevTools: no console errors on our origin (viewport 375×812 screenshot as artifact)
+- [ ] Report summary to planner (planner updates `.ai/STATUS.md`)
 
 ---
 
 ## Worker 2 — Redirect / API / Quality
 
-### Task 2.1: Rebrand `blog` / `gh` dictionaries
+### Task 2.1: Rebrand + redirect cleanup
 
-**Files:**
-- Modify: `pages/blog/[short].vue`, `pages/gh/[short].vue`
+**Files:** Modify `pages/blog/[short].vue`, `pages/gh/[short].vue`, `composables/useExternalRedirect.ts`, `components/RedirectView.vue`, `pages/[short].vue`, `pages/[first]/[short].vue`, `pages/[first]/[second]/[short].vue`
 
-- [ ] **Step 1:** Replace hardcoded `https://yumiizumi.com/blog/` with a single
-  `const` (env-overridable: `useRuntimeConfig().public.blogDictionaryUrl ?? default`).
-- [ ] **Step 2:** Replace hardcoded GitHub owner `izyumidev` with a `const`
-  (`githubOwner`) defaulted to the owner's handle; document in code comment.
-- [ ] **Step 3:** Verify: `npx eslint .` + hand-check redirects resolve.
+- [ ] **Step 1:** `blog`: module-level `const baseUrl = 'https://yumiizumi.com/blog/'` (plain const, no runtimeConfig) + comment. `gh`: `const githubOwner` + validate `short` with `z.string().regex(/^[A-Za-z0-9._-]+$/)`, else fall back to default redirect.
+- [ ] **Step 2:** `useExternalRedirect.ts`: keep the default URL but as a documented `const`; remove the stray `throw new Error('Failed to redirect')` after a successful SSR `sendRedirect`.
+- [ ] **Step 3:** `RedirectView.vue`: remove dead/undefined prop passing; `pages/[first]/[short].vue` and `pages/[first]/[second]/[short].vue` rely on route params (`RedirectView` already computes depth).
+- [ ] **Step 4:** Verify: `bun run lint` + hand-check `/blog/x`, `/gh/x`, depth-1/2/3 resolve to 302 with expected `Location`.
 
 ### Task 2.2: Harden `/api/new`
 
-**Files:**
-- Modify: `server/api/new.post.ts`
+**Files:** Modify `server/api/new.post.ts`
 
-- [ ] **Step 1:** Validate `link` and `apikey` with Zod; on failure
-  `setResponseStatus(event, 400)` and return `{ status: 400, message }`.
-- [ ] **Step 2:** Return `setResponseStatus(event, 200)` on success and
-  `setResponseStatus(event, 500)` on internal errors (keep the body shape).
-- [ ] **Step 3:** Add `BASE_URL` fallback (e.g. `useRuntimeConfig().public.baseUrl`
-  or `process.env.BASE_URL`) and fail clearly when missing.
-- [ ] **Step 4:** Verify: `npx eslint .` + hand-check with/without `apikey`.
+- [ ] **Step 1:** Zod schema for `link`: parse, require protocol `http:`/`https:` (refine; **not** bare `z.string().url()`), reject whitespace; `apikey` required non-empty (`getHeaders` keys are lowercase).
+- [ ] **Step 2:** `setResponseStatus(event, 400)` on validation failure; keep body shape `{ status, message }`.
+- [ ] **Step 3:** `setResponseStatus(event, 200)` on success; map `new URL()` `TypeError` and other internal errors to `setResponseStatus(event, 500)`.
+- [ ] **Step 4:** Return URL base = `process.env.BASE_URL ?? getRequestURL(event).origin` (no `runtimeConfig`, avoids `nuxt.config.ts` conflict; no failure mode).
+- [ ] **Step 5:** Verify: `bun run lint` + hand-check 400 (missing/invalid) vs 200.
 
 ### Task 2.3: Version-control schema + RLS
 
-**Files:**
-- Create: `supabase/migrations/0001_init.sql`
+**Files:** Create `supabase/migrations/20251210120000_init.sql`
 
-- [ ] **Step 1:** Write migration: `create table public.shortlinks (...)` + unique
-  constraint on `short`, and RLS policies (public select; insert/update/delete for
-  the owner uid) mirroring the README.
-- [ ] **Step 2:** Confirm `types/supabase.ts` still matches (no change expected).
-- [ ] **Step 3:** Verify: SQL reviewed against README; no code build impact.
+- [ ] **Step 1:** Idempotent: `create table if not exists public.shortlinks (...)` mirroring README (do not "fix" nullability), unique constraint on `short`, `alter table ... enable row level security`, `drop policy if exists` before each `create policy`.
+- [ ] **Step 2:** Policies: public `select`; `insert/update/delete` scoped to `auth.uid() is not null` (single-tenant, signups disabled) — no placeholder UID, no `user_id` column. Keep the cron job out (needs `pg_cron`).
+- [ ] **Step 3:** Verify: SQL reviewed against README; `types/supabase.ts` unchanged.
 
-### Task 2.4: OG meta on shortlink pages
+### Task 2.4: CI workflow
 
-**Files:**
-- Modify: `components/RedirectView.vue`
+**Files:** Create `.github/workflows/ci.yml`
 
-- [ ] **Step 1:** After resolving the destination link (exact + prefix paths), set
-  `useSeoMeta({ title, description, ogTitle, ogDescription, ogUrl })` before redirect.
-- [ ] **Step 2:** Keep the redirect behavior identical (no added latency beyond meta).
-- [ ] **Step 3:** Verify: `npx eslint .` + Brave DevTools SEO/head check on a live short URL.
-
-### Task 2.5: CI workflow
-
-**Files:**
-- Create: `.github/workflows/ci.yml`
-
-- [ ] **Step 1:** On PR + push to `main`/`develop`: setup Node 22, install
-  (`npm ci` or `bun install`), run `npx eslint .`, `npx nuxi typecheck`, `npx nuxt build`.
-- [ ] **Step 2:** Verify: YAML valid; steps mirror local gate.
+- [ ] **Step 1:** `concurrency` + `permissions: contents: read`; `oven-sh/setup-bun@v1` (pinned version), `bun install --frozen-lockfile`; job-level dummy `env` (`SUPABASE_URL=https://example.supabase.co`, `SUPABASE_KEY=dummy`) so `nuxt prepare`/build don't fail.
+- [ ] **Step 2:** Run `bun run lint`, `bun run typecheck`, `bun run build` on PRs + push to `main`/`develop`. Node 22.
+- [ ] **Step 3:** Verify: YAML valid; steps mirror the local gate.
 
 ### Worker 2 DoD
 
-- [ ] `npx eslint .` exits 0
-- [ ] `npx nuxi typecheck` exits 0
-- [ ] `npx nuxt build` succeeds
-- [ ] `npx nuxt dev` on a **dedicated port** (e.g. `--port 3102`)
-- [ ] Playwright MCP: `/{short}` valid/expired/invalid redirects; `/blog/x`, `/gh/x` resolve; `POST /api/new` with/without `apikey`
-- [ ] Brave DevTools: OG tags present on a shortlink page; `POST /api/new` returns correct HTTP status
-- [ ] Status block updated in `.ai/STATUS.md`
+- [ ] `bun run lint` exits 0 · `bun run typecheck` exits 0 · `bun run build` succeeds
+- [ ] `bun run dev --port 3102`
+- [ ] Playwright MCP: `POST /api/new` via `page.evaluate(fetch(...))` with/without `apikey` → correct status; `/{short}` valid/expired/invalid redirects (seed rows: one active, one `expire` in the past — via Supabase SQL editor or the dashboard)
+- [ ] `/blog/x`, `/gh/x` → assert 302 `Location` prefix only (external dictionary may flake)
+- [ ] Brave DevTools: inspected on **our** origin only (not the redirect target)
+- [ ] Note: `/api/new` 200-path needs the deployed edge function + `API_KEY_HASH`; if unavailable, mark the 200 case as manual and rely on the 400 case + unit-level validation
+- [ ] Report summary to planner
 
 ---
 
 ## Pre-Execution Critique (ORCHESTRATION §4)
 
-Before dispatch, brief both workers with this plan + their block and collect
-critique / edge cases. Review with the user; revise if needed.
+Completed. Critiques reviewed and folded in (OG dropped, bun CI, idempotent
+migration, Zod protocol refine, `BASE_URL` fallback, computed filter, expiry null).
 
 ## Git Workflow
 
-1. Baseline commit on `develop` (planner) — already prepared.
-2. `git worktree add ../wt-worker-1 -b worker/1-dashboard-ux develop`
-3. `git worktree add ../wt-worker-2 -b worker/2-api-quality develop`
-4. Workers stay in their worktree; no commits/pushes.
-5. Planner verifies each DoD, merges locally into `develop`, removes worktrees,
+1. Baseline commit on `develop` (planner) — done (`73b07c4`).
+2. Worktrees created: `../wt-worker-1` (`worker/1-dashboard-ux`), `../wt-worker-2`
+   (`worker/2-api-quality`); `bun install --frozen-lockfile` run in both.
+3. Workers stay in their worktree; no commits/pushes.
+4. Planner verifies each DoD, merges locally into `develop`, removes worktrees,
    deletes merged branches. No push without explicit instruction.

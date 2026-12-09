@@ -17,8 +17,7 @@ usability and a few lightweight features, plus a repo structure that matches
 - Edit dialog: add expiry field (fixes a real bug — expiry is checked but uneditable)
 - Toast notifications (composable, not manual DOM) + QR download
 - Client-side pagination + status filter (All/Active/Expired)
-- OG meta on shortlink redirect pages
-- Rebrand remaining `blog` / `gh` dictionaries
+- Rebrand remaining `blog` / `gh` dictionaries + hardcoded `useExternalRedirect` default
 - Harden `/api/new` (real HTTP status, validation, `BASE_URL` fallback) + CI
 - Version-control schema + RLS
 - Structure tidy (`agents/skills/`, `.ai/*`, `LESSONS.md`, `.gitattributes`)
@@ -27,6 +26,11 @@ usability and a few lightweight features, plus a repo structure that matches
 
 Click analytics, rate limiting, bulk CSV, API-key management UI, test framework,
 custom 404 config, component-library migration.
+
+**OG meta (dropped, verified infeasible).** A short link answers with `302` and
+an empty body, so no `<meta>` is serialized; social crawlers follow the redirect
+and use the destination's OG card. Adding it would need a interstitial `200`
+page, which adds latency to every redirect. Dropped as YAGNI.
 
 ## Constraints
 
@@ -76,15 +80,16 @@ gains a "Download PNG" action.
 **Styling.** `assets/dashboard.scss` becomes token-based and scoped (no global
 element resets leaking beyond the dashboard); buttons use `AppButton` variants.
 
-**Redirect/OG.** `RedirectView.vue` sets `useSeoMeta` (title/description/og) from
-the resolved link before redirecting.
+**Redirect.** Remove the stray `throw new Error('Failed to redirect')` after a
+successful SSR `sendRedirect` (it logs a 500 on every hit). Fold the three
+hardcoded domains into module-level `const`s.
 
 ## File ownership
 
 | Worker | Files |
 |---|---|
 | W1 Dashboard | `pages/dashboard.vue`, `components/ShortlinkList.vue`, `components/LinkItem.vue`, `components/AppButton.vue`*, `components/AppToast.vue`*, `composables/useShortlinks.ts`*, `composables/useToast.ts`*, `assets/dashboard.scss`, `nuxt.config.ts` (*=new) |
-| W2 Redirect/API | `components/RedirectView.vue`, `pages/[short].vue`, `pages/[first]/[short].vue`, `pages/[first]/[second]/[short].vue`, `pages/blog/[short].vue`, `pages/gh/[short].vue`, `server/api/new.post.ts`, `supabase/migrations/*`*, `.github/workflows/ci.yml`*, `package.json`, `types/*` |
+| W2 Redirect/API | `components/RedirectView.vue`, `composables/useExternalRedirect.ts`, `pages/[short].vue`, `pages/[first]/[short].vue`, `pages/[first]/[second]/[short].vue`, `pages/blog/[short].vue`, `pages/gh/[short].vue`, `server/api/new.post.ts`, `supabase/migrations/*`*, `.github/workflows/ci.yml`*, `package.json`, `types/*` |
 | Planner | `.ai/*`, `docs/*`, `README.md`, `AGENTS.md`, `LESSONS.md`, worktrees, merge |
 
 No file is owned by two workers.
