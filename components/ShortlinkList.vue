@@ -1,218 +1,227 @@
-<script lang="ts" setup>
+<script setup lang="ts">
+/* eslint-disable @typescript-eslint/no-unused-vars */
+import { nanoid } from 'nanoid'
+import { isExpired, parseShortlinkForm } from '@/composables/useShortlinks'
 import type { Database } from '@/types/supabase'
 
-const emptyShortlink: Shortlink = {
-  id: '',
-  short: '',
-  link: '',
-  expire: null
-}
+type Shortlink = Database['public']['Tables']['shortlinks']['Row']
+type Filter = 'All' | 'Active' | 'Expired'
 
+const { links, loading, error, refresh, create, update, remove } = useShortlinks()
+const { toast } = useToast()
+const isLoading = computed(() => loading.value)
+const loadError = computed(() => error.value)
 const query = ref('')
-const createDate = ref<Date>()
+const filter = ref<Filter>('All')
+const page = ref(1)
+const pageSize = 10
+const setFilter = (option: string) => { filter.value = option as Filter }
 const searchInput = ref<HTMLInputElement | null>(null)
-
 const domain = ref('')
-const qrcode = ref(false)
-const qrcodeValue = ref('')
-const qrcodeImage = ref('')
-const qrcodeUrl = computed(() =>
-  qrcodeValue.value ? `${domain.value}/${qrcodeValue.value}` : ''
-)
 
 onMounted(() => {
-  searchInput.value?.focus()
   domain.value = window.location.origin
+  searchInput.value?.focus()
+  refresh()
 })
 
-const supabase = useSupabaseClient<Database>()
-const { data } = await supabase
-  .from('shortlinks')
-  .select('*')
-  .order('created_at', { ascending: false })
+const filteredLinks = computed(() => {
+  const needle = query.value.trim().toLowerCase()
+  return links.value.filter((link) => {
+    const matchesQuery = !needle || link.short.toLowerCase().includes(needle) || link.link.toLowerCase().includes(needle)
+    const matchesFilter = filter.value === 'All' || (filter.value === 'Expired' ? isExpired(link.expire) : !isExpired(link.expire))
+    return matchesQuery && matchesFilter
+  })
+})
+const pageCount = computed(() => Math.max(1, Math.ceil(filteredLinks.value.length / pageSize)))
+const visibleLinks = computed(() => filteredLinks.value.slice((page.value - 1) * pageSize, page.value * pageSize))
+watch([filteredLinks, pageCount], () => {
+  page.value = Math.min(page.value, pageCount.value)
+})
+watch([query, filter], () => { page.value = 1 })
 
-const shortlinks = ref(data)
-
-const search = () => {
-  if (query.value.length > 0 && shortlinks.value && data) {
-    shortlinks.value = data.filter(
-      link =>
-        link.short.includes(query.value) || link.link.includes(query.value)
-    )
-  } else {
-    shortlinks.value = data
-  }
+const creating = ref(false)
+const savingCreate = ref(false)
+const createError = ref('')
+const createShort = ref(nanoid(2))
+const generatedShort = ref(true)
+const createLink = ref('')
+const createDate = ref<Date | null>(null)
+const regenerate = () => {
+  generatedShort.value = true
+  createShort.value = nanoid(2)
 }
-
-const copy = (text: string) => {
-  navigator.clipboard.writeText(`${window.location.origin}/${text}`)
-  toast('Copied to clipboard')
+const cancelCreate = () => {
+  creating.value = false
+  createError.value = ''
+  createShort.value = nanoid(2)
+  generatedShort.value = true
+  createLink.value = ''
+  createDate.value = null
+}
+const saveCreate = async () => {
+  createError.value = ''
+  const parsed = parseShortlinkForm({ short: createShort.value, link: createLink.value })
+  if (!parsed.ok) {
+    createError.value = parsed.message
+    return
+  }
+  savingCreate.value = true
+  try {
+    await create({ ...parsed.value, short: generatedShort.value ? '' : parsed.value.short, expire: createDate.value?.toISOString() ?? null })
+    toast('Shortlink created')
+    cancelCreate()
+    page.value = 1
+  } catch (cause) {
+    createError.value = cause instanceof Error ? cause.message : 'Unable to create shortlink'
+  } finally {
+    savingCreate.value = false
+  }
 }
 
 const editing = ref(false)
-const editingShortlink = ref<Shortlink>(emptyShortlink)
-const setEditing = (value: boolean) => {
-  editing.value = value
-  if (!value) {
-    editingShortlink.value = emptyShortlink
+const editingLink = ref<Shortlink | null>(null)
+const editingDate = ref<Date | null>(null)
+const savingEdit = ref(false)
+const editError = ref('')
+const startEditing = (link: Shortlink) => {
+  editingLink.value = { ...link }
+  editingDate.value = link.expire ? new Date(link.expire) : null
+  editError.value = ''
+  editing.value = true
+}
+const closeEdit = () => {
+  editing.value = false
+  editingLink.value = null
+  editingDate.value = null
+  editError.value = ''
+}
+const saveEdit = async () => {
+  if (!editingLink.value) { return }
+  editError.value = ''
+  const parsed = parseShortlinkForm({ short: editingLink.value.short, link: editingLink.value.link })
+  if (!parsed.ok) {
+    editError.value = parsed.message
+    return
+  }
+  savingEdit.value = true
+  try {
+    await update(editingLink.value.id, { ...parsed.value, expire: editingDate.value?.toISOString() ?? null })
+    toast('Shortlink updated')
+    closeEdit()
+  } catch (cause) {
+    editError.value = cause instanceof Error ? cause.message : 'Unable to update shortlink'
+  } finally {
+    savingEdit.value = false
   }
 }
-const startEditing = (id: string) => {
-  setEditing(true)
-  if (!shortlinks.value) return
-  const shortlink = shortlinks.value.find(link => link.id === id)
-  if (shortlink) {
-    editingShortlink.value = {
-      ...shortlink,
-      expire: shortlink.expire ? new Date(shortlink.expire) : null
-    }
+const deleteLink = async (link: Shortlink) => {
+  try {
+    await remove(link.id)
+    toast('Shortlink deleted')
+  } catch (cause) {
+    toast(cause instanceof Error ? cause.message : 'Unable to delete shortlink')
   }
 }
-const save = async () => {
-  const supabase = useSupabaseClient<Database>()
-  const { data } = await supabase
-    .from('shortlinks')
-    .update({
-      short: editingShortlink.value.short,
-      link: editingShortlink.value.link,
-      ...(editingShortlink.value.expire && {
-        expire: editingShortlink.value.expire.toISOString()
-      })
-    })
-    .match({ id: editingShortlink.value.id })
-    .select('*')
-    .single()
-  if (!shortlinks.value || !data) return
-  shortlinks.value = shortlinks.value.map(link => {
-    if (link.id === data.id) {
-      return data
-    }
-    return link
-  })
-  toast('Shortlink updated')
-  setEditing(false)
-}
-const deleteShortlink = async () => {
-  const supabase = useSupabaseClient<Database>()
-  await supabase
-    .from('shortlinks')
-    .delete()
-    .match({ id: editingShortlink.value.id })
-  if (!shortlinks.value) return
-  shortlinks.value = shortlinks.value.filter(
-    link => link.id !== editingShortlink.value.id
-  )
-  toast('Shortlink deleted')
-  setEditing(false)
+const deleteEditingLink = async () => {
+  if (!editingLink.value) { return }
+  await deleteLink(editingLink.value)
+  closeEdit()
 }
 
-const creating = ref(false)
-const startCreating = () => {
-  creating.value = true
-}
-const createShort = ref('')
-const createLink = ref('')
-const cancelCreate = () => {
-  creating.value = false
-  createShort.value = ''
-  createLink.value = ''
-  createDate.value = undefined
-}
-const saveCreate = async () => {
-  const supabase = useSupabaseClient<Database>()
-  const { data } = await supabase
-    .from('shortlinks')
-    .insert({
-      short: createShort.value,
-      link: createLink.value,
-      ...(createDate.value && {
-        expire: createDate.value.toISOString()
-      })
-    })
-    .select('*')
-    .single()
-  if (data && shortlinks.value) {
-    shortlinks.value = [data, ...shortlinks.value]
+const copy = async (short: string) => {
+  try {
+    await navigator.clipboard.writeText(`${domain.value}/${short}`)
+    toast('Copied to clipboard')
+  } catch {
+    toast('Unable to copy link')
   }
-  toast('Shortlink created')
-  cancelCreate()
 }
-
-const toastContainer = ref<HTMLDivElement | null>(null)
-const toast = (message: string) => {
-  const toast = document.createElement('div')
-  toast.classList.add(
-    'bg-zinc-800',
-    'text-white',
-    'rounded-md',
-    'p-2',
-    'cursor-pointer'
-  )
-  toast.innerText = message
-  toast.onclick = () => {
-    toast.remove()
-  }
-  toastContainer.value?.appendChild(toast)
-  setTimeout(() => {
-    toast.remove()
-  }, 3000)
-}
-const setQrcode = async (bool: boolean, value?: string) => {
-  qrcode.value = bool
-  if (!bool || !value) {
+const qrcode = ref(false)
+const qrcodeValue = ref('')
+const qrcodeImage = ref('')
+const qrcodeUrl = computed(() => qrcodeValue.value ? `${domain.value}/${qrcodeValue.value}` : '')
+const setQrcode = async (open: boolean, short?: string) => {
+  qrcode.value = open
+  if (!open || !short) {
     qrcodeValue.value = ''
     qrcodeImage.value = ''
     return
   }
-
-  qrcodeValue.value = value
-  if (import.meta.client) {
+  qrcodeValue.value = short
+  try {
+    // @ts-expect-error qrcode ships no type declarations
     const QRCode = await import('qrcode')
     qrcodeImage.value = await QRCode.toDataURL(qrcodeUrl.value)
+  } catch {
+    toast('Unable to generate QR code')
+    qrcode.value = false
   }
 }
 </script>
 
 <template lang="pug">
-main.w-full.h-screen.flex.items-center.flex-col.relative
-  h1 Shortlinks
+main.shortlink-dashboard.mx-auto.flex.w-full.max-w-4xl.flex-col.p-4
+  h1.mb-4.text-2xl.font-semibold Shortlinks
   div#search.mb-3
-    input(type="text" ref="searchInput" v-model="query" @input="search" class="w-full rounded-md p-3 bg-zinc-700 text-white" placeholder="Search")
-  div
-    ul
-      li#add-shortlink
-        button.text-green-500.p-1.w-full.rounded-md(@click="startCreating" v-if="!creating") Create Shortlink
-        form(@submit.prevent="addShortlink" v-if="creating")
-          input(type="text" v-model="createShort" class="w-full rounded-md p-2 bg-zinc-700 text-white" placeholder="Short")
-          textarea(type="text" v-model="createLink" class="w-full rounded-md p-2 bg-zinc-700 text-white mt-2" placeholder="Long Link")
-          PCalendar(v-model="createDate" show-icon show-time class="mt-2 w-full rounded-md p-2 bg-zinc-700 text-white")
-          div.flex.flex-row.justify-center
-            button.text-gray-400.p-1.rounded-md(@click="cancelCreate") Cancel
-            button.text-green-500.p-1.rounded-md(@click="saveCreate") Add Shortlink
-      LinkItem(v-for="shortlink in shortlinks" :shortlink="shortlink" :key="shortlink.short" :copy="copy" :startEditing="startEditing" :setQrcode="setQrcode")
-  ClientOnly
-    HeadlessDialog(:open="editing" @close="setEditing").fixed.top-0.left-0.right-0.bottom-0.flex.justify-center.items-center
-      div(class="fixed inset-0 bg-black/30")
-      div(class="fixed inset-0 flex w-screen items-center justify-center p-4")
-        HeadlessDialogPanel.rounded-md.p-4.bg-zinc-800
-          HeadlessDialogTitle Edit Shortlink
-          div.py-1
-            label(for="short") Short
-            input(type="text" v-model="editingShortlink.short" class="w-full rounded-md p-2 bg-zinc-700 text-white")
-          div.py-1
-            label(for="link") Link
-            textarea(type="text" v-model="editingShortlink.link" class="w-full rounded-md p-2 bg-zinc-700 text-white")
-          div.flex.justify-end
-            button.mr-2.text-gray-400.p-1.rounded-md(@click="setEditing(false)") Cancel
-            button.mr-2.text-red-500.p-1.rounded-md(@click="deleteShortlink") Delete
-            button.text-green-500.p-1.rounded-md(@click="save") Save
-  ClientOnly
-    HeadlessDialog(:open="qrcode" @close="setQrcode").fixed.top-0.left-0.right-0.bottom-0.flex.justify-center.items-center
-      div(class="fixed inset-0 bg-black/30")
-      div(class="fixed inset-0 flex w-screen items-center justify-center p-4")
-        HeadlessDialogPanel.rounded-md.p-4.bg-zinc-800
-          HeadlessDialogTitle {{ qrcodeUrl }}
-          div.py-2.flex.justify-center.w-full
-            img(v-if="qrcodeImage" :src="qrcodeImage" alt="QR Code")
-  div#toast-container.absolute.bottom-0.right-0.p-3.flex.flex-col.gap-2(ref="toastContainer")
+    label.sr-only(for="shortlink-search") Search shortlinks
+    input#shortlink-search(ref="searchInput" v-model="query" type="search" placeholder="Search links" class="w-full rounded-md bg-zinc-700 p-3 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400")
+  div.mb-4.flex.flex-wrap.gap-2(role="group" aria-label="Filter shortlinks")
+    button(v-for="option in ['All', 'Active', 'Expired']" :key="option" type="button" @click="setFilter(option)" :aria-pressed="filter === option" :class="filter === option ? 'bg-emerald-600 text-white' : 'bg-zinc-700 text-zinc-200'" class="rounded-md px-3 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400") {{ option }}
+  div.mb-4
+    AppButton(v-if="!creating" type="button" @click="creating = true") Create Shortlink
+    form(v-if="creating" @submit.prevent="saveCreate" class="rounded-lg bg-zinc-800 p-4")
+      h2.mb-3.text-lg.font-medium Create shortlink
+      label.block(for="create-short") Short code (leave unchanged for generated code)
+      div.my-1.flex.gap-2
+        input#create-short(v-model="createShort" @input="generatedShort = false" maxlength="10" autocomplete="off" class="min-w-0 flex-1 rounded-md bg-zinc-700 p-2 text-white")
+        AppButton(type="button" variant="ghost" size="sm" @click="regenerate") Regenerate
+      label.mt-2.block(for="create-link") Destination URL
+      textarea#create-link(v-model="createLink" rows="2" class="mt-1 w-full break-all rounded-md bg-zinc-700 p-2 text-white" placeholder="https://example.com")
+      label.mt-2.block(for="create-expire") Expiry (optional)
+      PCalendar(v-model="createDate" show-icon show-time show-clear input-id="create-expire" class="mt-1 w-full")
+      p(v-if="createError" role="alert" class="mt-2 text-sm text-red-300") {{ createError }}
+      div.mt-3.flex.justify-end.gap-2
+        AppButton(type="button" variant="ghost" @click="cancelCreate") Cancel
+        AppButton(type="submit" :loading="savingCreate") Add Shortlink
+  p(v-if="loadError" role="alert" class="rounded-md bg-red-950 p-3 text-red-200")
+    p {{ loadError }}
+    AppButton(type="button" variant="ghost" size="sm" @click="refresh") Retry
+  div(v-if="isLoading" role="status" aria-label="Loading shortlinks" class="space-y-3")
+    div(v-for="n in 3" :key="n" class="h-24 animate-pulse rounded-lg bg-zinc-800")
+  p(v-else-if="!links.length" class="rounded-lg bg-zinc-800 p-6 text-center text-zinc-300") No links yet
+  p(v-else-if="!filteredLinks.length" class="rounded-lg bg-zinc-800 p-6 text-center text-zinc-300") No links match this search or filter.
+  div(v-if="links.length && filteredLinks.length")
+    ul.space-y-3
+      LinkItem(v-for="shortlink in visibleLinks" :key="shortlink.id" :shortlink="shortlink" :domain="domain" @copy="copy" @edit="startEditing" @qr="setQrcode" @delete="deleteLink")
+    nav.mt-4.flex.items-center.justify-between(aria-label="Shortlink pages")
+      span.text-sm.text-zinc-400 Page {{ page }} of {{ pageCount }} · {{ filteredLinks.length }} links
+      div.flex.gap-2
+        AppButton(type="button" variant="ghost" size="sm" :disabled="page <= 1" @click="page--") Previous
+        AppButton(type="button" variant="ghost" size="sm" :disabled="page >= pageCount" @click="page++") Next
+  HeadlessDialog(:open="editing" @close="closeEdit" class="relative z-50")
+    div(class="fixed inset-0 bg-black/60" aria-hidden="true")
+    div(class="fixed inset-0 flex items-center justify-center overflow-y-auto p-4")
+      HeadlessDialogPanel(class="w-full max-w-lg rounded-lg bg-zinc-800 p-5 text-white shadow-xl")
+        HeadlessDialogTitle(class="mb-4 text-xl font-semibold") Edit Shortlink
+        template(v-if="editingLink")
+          label.block(for="edit-short") Short code
+          input#edit-short(v-model="editingLink.short" maxlength="10" class="my-1 w-full rounded-md bg-zinc-700 p-2 text-white")
+          label.mt-2.block(for="edit-link") Destination URL
+          textarea#edit-link(v-model="editingLink.link" rows="3" class="my-1 w-full break-all rounded-md bg-zinc-700 p-2 text-white")
+          label.mt-2.block(for="edit-expire") Expiry (optional)
+          PCalendar(v-model="editingDate" show-icon show-time show-clear input-id="edit-expire" class="mt-1 w-full")
+          p(v-if="editError" role="alert" class="mt-2 text-sm text-red-300") {{ editError }}
+          div.mt-4.flex.flex-wrap.justify-end.gap-2
+            AppButton(type="button" variant="ghost" @click="closeEdit") Cancel
+            AppButton(type="button" variant="danger" @click="deleteEditingLink") Delete
+            AppButton(type="button" :loading="savingEdit" @click="saveEdit") Save
+  HeadlessDialog(:open="qrcode" @close="setQrcode(false)" class="relative z-50")
+    div(class="fixed inset-0 bg-black/60" aria-hidden="true")
+    div(class="fixed inset-0 flex items-center justify-center p-4")
+      HeadlessDialogPanel(class="w-full max-w-sm rounded-lg bg-zinc-800 p-5 text-white shadow-xl")
+        HeadlessDialogTitle(class="break-all text-lg font-semibold") {{ qrcodeUrl }}
+        div.py-4.flex.justify-center
+          img(v-if="qrcodeImage" :src="qrcodeImage" alt="QR code for shortlink")
+        a(v-if="qrcodeImage" :href="qrcodeImage" :download="`${qrcodeValue}-qr.png`" class="inline-flex rounded-md bg-emerald-600 px-3 py-2 text-white hover:bg-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400") Download PNG
 </template>
