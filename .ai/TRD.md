@@ -43,8 +43,10 @@ Expired or missing → default (`useExternalRedirect` default URL).
 
 ## Quality gates
 
-No test framework. Gate = `npx eslint .`, `npx nuxi typecheck`, `npx nuxt build`,
-plus Playwright MCP flow checks and Brave DevTools console/audit checks.
+Gate = `bun run lint` (ESLint), `bun run typecheck` (`nuxi typecheck`, requires
+`vue-tsc ^2`), `bun run build`, and `bun test` (Bun built-in runner, 3 test
+files under `tests/`). Browser checks (Playwright MCP / Brave DevTools) are
+best-effort; see `LESSONS.md` for WSL limitations.
 
 ## Env vars
 
@@ -52,5 +54,6 @@ plus Playwright MCP flow checks and Brave DevTools console/audit checks.
 
 ## Open items
 
-- `bun` may be absent on the WSL host → use `npx` equivalents.
-- Landing/dispatch: see `.ai/IMPLEMENTATION-PLAN.md`.
+- `bun` 1.4.5 is installed on this WSL host; `npx` equivalents also work.
+- `vue-tsc` is `^2` (the old `1.8.27` crashes on Node 24 / TS 5.9).
+- `.env` is gitignored, so git worktrees need a copy for `dev`/auth runs.
