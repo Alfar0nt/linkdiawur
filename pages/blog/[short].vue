@@ -2,6 +2,9 @@
 import { z } from 'zod'
 import { useRoute } from 'vue-router'
 
+// Single-tenant rebrand point: change this to your blog domain.
+const baseUrl = 'https://yumiizumi.com/blog/'
+
 const DictionarySchema = z.record(z.string())
 type Dictionary = z.infer<typeof DictionarySchema>
 
@@ -12,19 +15,22 @@ if (!shortIsString.success) {
 }
 const short = shortIsString.data
 
+// The Nuxt context is gone after `await fetch(...)`, so the redirect must run
+// inside `runWithContext` for the SSR 302 to be emitted.
+const nuxtApp = useNuxtApp()
+const redirect = (url?: string) =>
+  nuxtApp.runWithContext(() => useExternalRedirect(url))
+
 const fetchAndRedirect = async () => {
-  const baseUrl = 'https://yumiizumi.com/blog/'
   const dictionary: Dictionary = await fetch(`${baseUrl}dictionary.json`)
     .then(res => res.json())
     .then(res => DictionarySchema.parse(res))
   const link = dictionary[short]
-  if (link) {
-    useExternalRedirect(`${baseUrl}${link}`)
-  } else {
-    useExternalRedirect()
-  }
+  await redirect(link ? `${baseUrl}${link}` : undefined)
 }
-fetchAndRedirect()
+
+// Fall back to the default redirect when the external dictionary fails.
+await fetchAndRedirect().catch(() => redirect())
 </script>
 
 <template lang="pug">
