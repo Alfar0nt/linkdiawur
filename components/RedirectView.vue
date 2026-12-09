@@ -2,9 +2,10 @@
 import useExternalRedirect from '@/composables/useExternalRedirect'
 import type { Database } from '@/types/supabase'
 
+// Optional: every route renders <RedirectView /> and resolves from route params.
 const props = defineProps<{
-  destination: string
-  short: string
+  destination?: string
+  short?: string
 }>()
 
 if (props.destination) {

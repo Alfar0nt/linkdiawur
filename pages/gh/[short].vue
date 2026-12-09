@@ -1,18 +1,21 @@
 <script lang="ts" setup>
-import z from "zod";
-import { useRoute } from "vue-router";
+import { z } from 'zod'
+import { useRoute } from 'vue-router'
 
-const { params } = useRoute();
-const shortIsString = z.string().safeParse(params.short);
-if (!shortIsString.success) {
-	throw new Error("Shortlink is not a string");
+// Single-tenant rebrand point: change this to your GitHub handle.
+const githubOwner = 'izyumidev'
+
+const { params } = useRoute()
+const short = z.string().regex(/^[A-Za-z0-9._-]+$/).safeParse(params.short)
+
+if (short.success) {
+  useExternalRedirect(`https://github.com/${githubOwner}/${short.data}`)
+} else {
+  useExternalRedirect()
 }
-const short = shortIsString.data;
-
-useExternalRedirect(`https://github.com/izyumidev/${short}`);
 </script>
 
 <template lang="pug">
 div.flex.justify-center.items-center.h-screen.w-screen.bg-black.text-white.text-2xl
-	p Redirecting...
+  p Redirecting...
 </template>
