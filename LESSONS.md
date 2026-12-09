@@ -26,3 +26,32 @@ Root causes, environment quirks, and prevention rules.
 
 - **Baseline before worktrees.** Uncommitted churn must be committed/normalized
   first, or worker worktrees inherit a dirty baseline and merges get noisy.
+
+## Build & Type Tooling
+
+- **`vue-tsc@1.8.27` crashes on Node 24 / TypeScript 5.9.** `nuxi typecheck`
+  fails with `Search string not found: "/supportedTSExtensions = .*(?=;)/"`
+  (pre-existing, unrelated to any change). Fix: bump `vue-tsc` to `^2` (keeps
+  TS 5.9). Applied in `package.json` + `bun.lockb`.
+- **`.env` is gitignored, so git worktrees have none.** A worktree cannot run
+  `dev`/auth/Playwright against Supabase until `.env` is copied in. Copy it
+  before any worktree verification (never commit it).
+- **`bun run dev` dies with `[uncaughtException] Channel closed`** when launched
+  under a piped/background shell on WSL. Launch with
+  `setsid nohup bun run dev ... < /dev/null &`.
+- **Cursor/agent TUI panels only expose the viewport.** To read a long agent
+  reply, ask the agent to write it to a file and read the file.
+
+## Redirect (pre-existing bugs found while hardening)
+
+- `sendRedirect()` from a Nuxt page ends the response and then the renderer
+  tries to write again → `Cannot set headers after they are sent` (500) on
+  **every** redirect. Use Nuxt `navigateTo(url, { external: true, redirectCode })`.
+- `pages/blog/[short].vue` never emitted a 302: the Nuxt context is gone after
+  `await fetch(...)`. Wrap the redirect in `runWithContext`.
+
+## Browser Tooling
+
+- **Playwright MCP** timed out repeatedly in one worker session; **Brave
+  DevTools** needs `BRAVE_PATH` set (else "Could not find Brave Browser").
+  HTTP-level checks (`curl`) are the reliable fallback for redirect/API DoD.

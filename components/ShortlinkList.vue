@@ -150,7 +150,6 @@ const setQrcode = async (open: boolean, short?: string) => {
   }
   qrcodeValue.value = short
   try {
-    // @ts-expect-error qrcode ships no type declarations
     const QRCode = await import('qrcode')
     qrcodeImage.value = await QRCode.toDataURL(qrcodeUrl.value)
   } catch {
@@ -184,8 +183,8 @@ main.shortlink-dashboard.mx-auto.flex.w-full.max-w-4xl.flex-col.p-4
       div.mt-3.flex.justify-end.gap-2
         AppButton(type="button" variant="ghost" @click="cancelCreate") Cancel
         AppButton(type="submit" :loading="savingCreate") Add Shortlink
-  p(v-if="loadError" role="alert" class="rounded-md bg-red-950 p-3 text-red-200")
-    p {{ loadError }}
+  div(v-if="loadError" role="alert" class="rounded-md bg-red-950 p-3 text-red-200")
+    p.mb-2 {{ loadError }}
     AppButton(type="button" variant="ghost" size="sm" @click="refresh") Retry
   div(v-if="isLoading" role="status" aria-label="Loading shortlinks" class="space-y-3")
     div(v-for="n in 3" :key="n" class="h-24 animate-pulse rounded-lg bg-zinc-800")

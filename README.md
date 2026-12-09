@@ -111,6 +111,9 @@ create policy "Allow yourself to delete shortlinks" on public.shortlinks for del
 4. Go into Auth Settings in Project Settings on Supabase dashboard to disable
    new user signups.
 
+A ready-made, idempotent version of the table + these policies lives in
+[`supabase/migrations/20251210120000_init.sql`](./supabase/migrations/20251210120000_init.sql).
+
 ### Setting up Cron Job for Expiring Shortlinks
 
 In Supabase SQL Editor, run the following query to set up a cron job to delete expired shortlinks every week on Sunday at 02:00 (for customizing cron, see [crontab.guru](https://crontab.guru/#0_2_*_*_0)):
@@ -125,8 +128,8 @@ select cron.schedule(
 
 ### Customizing
 
-- Change `url` in `composables/useExternalRedirect.ts` to whatever you want
-  default redirect to be (e.g. `https://diawur.biz.id`)
+- Change `DEFAULT_REDIRECT_URL` in `composables/useExternalRedirect.ts` to
+  whatever you want the default redirect to be (e.g. `https://diawur.biz.id`)
 - Add every deployed URL that should support GitHub sign-in to the allowed
   redirect URLs in Supabase Auth settings.
 - Change the `pages/blog` directory to whatever you want for specific directory
