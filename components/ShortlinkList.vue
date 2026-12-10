@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import { nanoid } from 'nanoid'
-import { isExpired, parseShortlinkForm } from '@/composables/useShortlinks'
+import { isExpired, parseShortlinkForm, sortShortlinks } from '@/composables/useShortlinks'
+import type { SortOrder } from '@/composables/useShortlinks'
 import type { Database } from '@/types/supabase'
 
 type Shortlink = Database['public']['Tables']['shortlinks']['Row']
@@ -13,9 +14,11 @@ const isLoading = computed(() => loading.value)
 const loadError = computed(() => error.value)
 const query = ref('')
 const filter = ref<Filter>('All')
+const sortOrder = ref<SortOrder>('newest')
 const page = ref(1)
 const pageSize = 10
 const setFilter = (option: string) => { filter.value = option as Filter }
+const setSortOrder = (option: string) => { sortOrder.value = option.toLowerCase() as SortOrder }
 const searchInput = ref<HTMLInputElement | null>(null)
 const domain = ref('')
 
@@ -33,12 +36,13 @@ const filteredLinks = computed(() => {
     return matchesQuery && matchesFilter
   })
 })
-const pageCount = computed(() => Math.max(1, Math.ceil(filteredLinks.value.length / pageSize)))
-const visibleLinks = computed(() => filteredLinks.value.slice((page.value - 1) * pageSize, page.value * pageSize))
+const sortedLinks = computed(() => sortShortlinks(filteredLinks.value, sortOrder.value))
+const pageCount = computed(() => Math.max(1, Math.ceil(sortedLinks.value.length / pageSize)))
+const visibleLinks = computed(() => sortedLinks.value.slice((page.value - 1) * pageSize, page.value * pageSize))
 watch([filteredLinks, pageCount], () => {
   page.value = Math.min(page.value, pageCount.value)
 })
-watch([query, filter], () => { page.value = 1 })
+watch([query, filter, sortOrder], () => { page.value = 1 })
 
 const creating = ref(false)
 const savingCreate = ref(false)
@@ -167,6 +171,8 @@ main.shortlink-dashboard.mx-auto.flex.w-full.max-w-4xl.flex-col.p-4
     input#shortlink-search(ref="searchInput" v-model="query" type="search" placeholder="Search links" class="w-full rounded-md bg-zinc-700 p-3 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400")
   div.mb-4.flex.flex-wrap.gap-2(role="group" aria-label="Filter shortlinks")
     button(v-for="option in ['All', 'Active', 'Expired']" :key="option" type="button" @click="setFilter(option)" :aria-pressed="filter === option" :class="filter === option ? 'bg-emerald-600 text-white' : 'bg-zinc-700 text-zinc-200'" class="rounded-md px-3 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400") {{ option }}
+  div.mb-4.flex.gap-2(role="group" aria-label="Sort shortlinks")
+    button(v-for="option in ['Newest', 'Oldest']" :key="option" type="button" @click="setSortOrder(option)" :aria-pressed="sortOrder === option.toLowerCase()" :class="sortOrder === option.toLowerCase() ? 'bg-emerald-600 text-white' : 'bg-zinc-700 text-zinc-200'" class="rounded-md px-3 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400") {{ option }}
   div.mb-4
     AppButton(v-if="!creating" type="button" @click="creating = true") Create Shortlink
     form(v-if="creating" @submit.prevent="saveCreate" class="rounded-lg bg-zinc-800 p-4")
