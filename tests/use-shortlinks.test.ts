@@ -1,7 +1,7 @@
 // @ts-nocheck — Bun test globals/types are not part of the Nuxt tsconfig
 
 import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { useShortlinks } from '../composables/useShortlinks'
+import { sortShortlinks, useShortlinks } from '../composables/useShortlinks'
 
 const originalUseState = globalThis.useState
 const originalUseSupabaseClient = globalThis.useSupabaseClient
@@ -73,6 +73,20 @@ test('update and remove mutate list and refresh always clears loading', async ()
   await store.remove('id')
   expect(store.links.value).toHaveLength(0)
   expect(store.loading.value).toBe(false)
+})
+
+test('sortShortlinks orders by instant with a stable id tie-break', () => {
+  // 'b' is 02:00Z, 'a' and 'c' are both 04:00Z → equal instants tie-break on id
+  const rows = [
+    { id: 'b', created_at: '2026-12-10T09:00:00+07:00' },
+    { id: 'a', created_at: '2026-12-10T04:00:00Z' },
+    { id: 'c', created_at: '2026-12-10T04:00:00Z' }
+  ]
+  const snapshot = rows.map(row => row.id)
+
+  expect(sortShortlinks(rows, 'newest').map(row => row.id)).toEqual(['a', 'c', 'b'])
+  expect(sortShortlinks(rows, 'oldest').map(row => row.id)).toEqual(['b', 'a', 'c'])
+  expect(rows.map(row => row.id)).toEqual(snapshot)
 })
 
 afterEach(() => {

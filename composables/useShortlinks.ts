@@ -32,6 +32,20 @@ export function parseShortlinkForm (input: { short: string; link: string }) {
     : { ok: false as const, message: parsed.error.issues[0]?.message ?? 'Check the short code and URL' }
 }
 
+export type SortOrder = 'newest' | 'oldest'
+
+export function sortShortlinks<T extends { created_at: string; id: string }> (rows: T[], order: SortOrder): T[] {
+  const sign = order === 'newest' ? -1 : 1
+  const instant = (value: string) => {
+    const time = Date.parse(value)
+    return Number.isNaN(time) ? 0 : time
+  }
+  return [...rows].sort((a, b) => {
+    const diff = instant(a.created_at) - instant(b.created_at)
+    return diff ? sign * diff : (a.id < b.id ? -1 : 1)
+  })
+}
+
 function friendlyError (error: { code?: string; message?: string }, customSlug = false) {
   if (error.code === '23505') { return new Error('That slug is taken') }
   return new Error(error.message || (customSlug ? 'Unable to create that slug' : 'Unable to save shortlink'))
