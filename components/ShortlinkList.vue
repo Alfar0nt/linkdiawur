@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import { nanoid } from 'nanoid'
-import { isExpired, parseShortlinkForm } from '@/composables/useShortlinks'
+import { clampPage, isExpired, pageCountFor, parseShortlinkForm, sortShortlinks } from '@/composables/useShortlinks'
+import type { SortOrder } from '@/composables/useShortlinks'
 import type { Database } from '@/types/supabase'
 
 type Shortlink = Database['public']['Tables']['shortlinks']['Row']
@@ -13,9 +14,11 @@ const isLoading = computed(() => loading.value)
 const loadError = computed(() => error.value)
 const query = ref('')
 const filter = ref<Filter>('All')
+const sortOrder = ref<SortOrder>('newest')
 const page = ref(1)
 const pageSize = 10
 const setFilter = (option: string) => { filter.value = option as Filter }
+const setSortOrder = (option: string) => { sortOrder.value = option.toLowerCase() as SortOrder }
 const searchInput = ref<HTMLInputElement | null>(null)
 const domain = ref('')
 
@@ -33,12 +36,16 @@ const filteredLinks = computed(() => {
     return matchesQuery && matchesFilter
   })
 })
-const pageCount = computed(() => Math.max(1, Math.ceil(filteredLinks.value.length / pageSize)))
-const visibleLinks = computed(() => filteredLinks.value.slice((page.value - 1) * pageSize, page.value * pageSize))
+const sortedLinks = computed(() => sortShortlinks(filteredLinks.value, sortOrder.value))
+const pageCount = computed(() => pageCountFor(sortedLinks.value.length, pageSize))
+const visibleLinks = computed(() => {
+  const current = clampPage(page.value, pageCount.value)
+  return sortedLinks.value.slice((current - 1) * pageSize, current * pageSize)
+})
 watch([filteredLinks, pageCount], () => {
   page.value = Math.min(page.value, pageCount.value)
 })
-watch([query, filter], () => { page.value = 1 })
+watch([query, filter, sortOrder], () => { page.value = 1 })
 
 const creating = ref(false)
 const savingCreate = ref(false)
@@ -167,13 +174,15 @@ main.shortlink-dashboard.mx-auto.flex.w-full.max-w-4xl.flex-col.p-4
     input#shortlink-search(ref="searchInput" v-model="query" type="search" placeholder="Search links" class="w-full rounded-md bg-zinc-700 p-3 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400")
   div.mb-4.flex.flex-wrap.gap-2(role="group" aria-label="Filter shortlinks")
     button(v-for="option in ['All', 'Active', 'Expired']" :key="option" type="button" @click="setFilter(option)" :aria-pressed="filter === option" :class="filter === option ? 'bg-emerald-600 text-white' : 'bg-zinc-700 text-zinc-200'" class="rounded-md px-3 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400") {{ option }}
+  div.mb-4.flex.gap-2(role="group" aria-label="Sort shortlinks")
+    button(v-for="option in ['Newest', 'Oldest']" :key="option" type="button" @click="setSortOrder(option)" :aria-pressed="sortOrder === option.toLowerCase()" :class="sortOrder === option.toLowerCase() ? 'bg-emerald-600 text-white' : 'bg-zinc-700 text-zinc-200'" class="rounded-md px-3 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400") {{ option }}
   div.mb-4
     AppButton(v-if="!creating" type="button" @click="creating = true") Create Shortlink
     form(v-if="creating" @submit.prevent="saveCreate" class="rounded-lg bg-zinc-800 p-4")
       h2.mb-3.text-lg.font-medium Create shortlink
       label.block(for="create-short") Short code (leave unchanged for generated code)
       div.my-1.flex.gap-2
-        input#create-short(v-model="createShort" @input="generatedShort = false" maxlength="10" autocomplete="off" class="min-w-0 flex-1 rounded-md bg-zinc-700 p-2 text-white")
+        input#create-short(v-model="createShort" @input="generatedShort = false" maxlength="32" autocomplete="off" class="min-w-0 flex-1 rounded-md bg-zinc-700 p-2 text-white")
         AppButton(type="button" variant="ghost" size="sm" @click="regenerate") Regenerate
       label.mt-2.block(for="create-link") Destination URL
       textarea#create-link(v-model="createLink" rows="2" class="mt-1 w-full break-all rounded-md bg-zinc-700 p-2 text-white" placeholder="https://example.com")
@@ -194,7 +203,7 @@ main.shortlink-dashboard.mx-auto.flex.w-full.max-w-4xl.flex-col.p-4
     ul.space-y-3
       LinkItem(v-for="shortlink in visibleLinks" :key="shortlink.id" :shortlink="shortlink" :domain="domain" @copy="copy" @edit="startEditing" @qr="setQrcode" @delete="deleteLink")
     nav.mt-4.flex.items-center.justify-between(aria-label="Shortlink pages")
-      span.text-sm.text-zinc-400 Page {{ page }} of {{ pageCount }} · {{ filteredLinks.length }} links
+      span.text-sm.text-zinc-400 Page {{ clampPage(page, pageCount) }} of {{ pageCount }} · {{ filteredLinks.length }} links
       div.flex.gap-2
         AppButton(type="button" variant="ghost" size="sm" :disabled="page <= 1" @click="page--") Previous
         AppButton(type="button" variant="ghost" size="sm" :disabled="page >= pageCount" @click="page++") Next
@@ -205,7 +214,7 @@ main.shortlink-dashboard.mx-auto.flex.w-full.max-w-4xl.flex-col.p-4
         HeadlessDialogTitle(class="mb-4 text-xl font-semibold") Edit Shortlink
         template(v-if="editingLink")
           label.block(for="edit-short") Short code
-          input#edit-short(v-model="editingLink.short" maxlength="10" class="my-1 w-full rounded-md bg-zinc-700 p-2 text-white")
+          input#edit-short(v-model="editingLink.short" maxlength="32" class="my-1 w-full rounded-md bg-zinc-700 p-2 text-white")
           label.mt-2.block(for="edit-link") Destination URL
           textarea#edit-link(v-model="editingLink.link" rows="3" class="my-1 w-full break-all rounded-md bg-zinc-700 p-2 text-white")
           label.mt-2.block(for="edit-expire") Expiry (optional)

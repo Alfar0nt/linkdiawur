@@ -1,7 +1,7 @@
 // @ts-nocheck — Bun test globals/types are not part of the Nuxt tsconfig
 
 import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { useShortlinks } from '../composables/useShortlinks'
+import { clampPage, pageCountFor, sortShortlinks, useShortlinks } from '../composables/useShortlinks'
 
 const originalUseState = globalThis.useState
 const originalUseSupabaseClient = globalThis.useSupabaseClient
@@ -73,6 +73,32 @@ test('update and remove mutate list and refresh always clears loading', async ()
   await store.remove('id')
   expect(store.links.value).toHaveLength(0)
   expect(store.loading.value).toBe(false)
+})
+
+test('sortShortlinks orders by instant with a stable id tie-break', () => {
+  // 'b' is 02:00Z, 'a' and 'c' are both 04:00Z → equal instants tie-break on id
+  const rows = [
+    { id: 'b', created_at: '2026-12-10T09:00:00+07:00' },
+    { id: 'a', created_at: '2026-12-10T04:00:00Z' },
+    { id: 'c', created_at: '2026-12-10T04:00:00Z' }
+  ]
+  const snapshot = rows.map(row => row.id)
+
+  expect(sortShortlinks(rows, 'newest').map(row => row.id)).toEqual(['a', 'c', 'b'])
+  expect(sortShortlinks(rows, 'oldest').map(row => row.id)).toEqual(['b', 'a', 'c'])
+  expect(rows.map(row => row.id)).toEqual(snapshot)
+  // an unparseable timestamp sorts as instant 0 (oldest), keeping the order deterministic
+  expect(sortShortlinks([...rows, { id: 'z', created_at: 'not-a-date' }], 'oldest').map(row => row.id)).toEqual(['z', 'b', 'a', 'c'])
+})
+
+test('pageCountFor and clampPage keep pagination in range', () => {
+  expect(pageCountFor(0, 10)).toBe(1)
+  expect(pageCountFor(10, 10)).toBe(1)
+  expect(pageCountFor(11, 10)).toBe(2)
+  // Review Focus #1: a page-3 position after the filtered list shrank to one page
+  expect(clampPage(3, 1)).toBe(1)
+  expect(clampPage(0, 2)).toBe(1)
+  expect(clampPage(2, 2)).toBe(2)
 })
 
 afterEach(() => {

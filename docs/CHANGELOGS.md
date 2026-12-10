@@ -2,6 +2,14 @@
 
 All notable changes to Diawur Link will be documented in this file.
 
+## [Unreleased]
+
+- Dashboard: `Newest` / `Oldest` sort for the shortlink list (default `Newest`,
+  previous behaviour), with the page clamp now a tested pure rule
+  (`sortShortlinks`, `pageCountFor`, `clampPage`)
+- Custom slug limit raised from 10 to 32 characters (client-side; the DB column
+  is `text` and carries no length limit)
+
 ## [0.4.0] - 2026-12-10
 
 ### Dashboard UX

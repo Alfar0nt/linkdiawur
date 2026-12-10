@@ -8,7 +8,7 @@ type ShortlinkUpdate = Database['public']['Tables']['shortlinks']['Update']
 type LinkInput = Pick<ShortlinkInsert, 'link' | 'expire'> & { short?: string }
 type LinkPatch = Pick<ShortlinkUpdate, 'short' | 'link' | 'expire'>
 
-const slugSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,10}$/, 'Use 1–10 letters, numbers, hyphens, or underscores')
+const slugSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,32}$/, 'Use 1–32 letters, numbers, hyphens, or underscores')
 const urlSchema = z.string().min(1, 'Destination URL is required').refine((value) => {
   if (/\s/.test(value)) {
     return false
@@ -30,6 +30,28 @@ export function parseShortlinkForm (input: { short: string; link: string }) {
   return parsed.success
     ? { ok: true as const, value: parsed.data }
     : { ok: false as const, message: parsed.error.issues[0]?.message ?? 'Check the short code and URL' }
+}
+
+export type SortOrder = 'newest' | 'oldest'
+
+export function sortShortlinks<T extends { created_at: string; id: string }> (rows: T[], order: SortOrder): T[] {
+  const sign = order === 'newest' ? -1 : 1
+  const instant = (value: string) => {
+    const time = Date.parse(value)
+    return Number.isNaN(time) ? 0 : time
+  }
+  return [...rows].sort((a, b) => {
+    const diff = instant(a.created_at) - instant(b.created_at)
+    return diff ? sign * diff : (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+  })
+}
+
+export function pageCountFor (total: number, pageSize: number) {
+  return Math.max(1, Math.ceil(total / pageSize))
+}
+
+export function clampPage (page: number, pageCount: number) {
+  return Math.min(Math.max(page, 1), pageCount)
 }
 
 function friendlyError (error: { code?: string; message?: string }, customSlug = false) {

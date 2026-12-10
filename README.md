@@ -9,6 +9,8 @@ Your personal URL shortener built with Nuxt 3, Supabase, Vercel, and TailwindCSS
 - 100% free (can be hosted completely free with Vercel, Supabase, and GitHub)
   and open-source
 - Create shortlinks via dashboard or an API call
+- Dashboard with search, status filter (All/Active/Expired), `Newest`/`Oldest`
+  sort, pagination, expiry editing, QR codes (PNG download), and toasts
 - Shortlinks can be manually created or automatically generated
 - Use your own domain name
 - Authentication with GitHub or API key
@@ -162,12 +164,23 @@ bun install
 # Start dev server
 bun run dev
 
+# Lint / typecheck / tests
+bun run lint
+bun run typecheck
+bun test
+
 # Build for production
 bun run build
 
 # Preview production build
 bun run preview
+
+# Typecheck + build in one command
+bun run check
 ```
+
+See [docs/TESTING.md](./docs/TESTING.md) for the full pre-commit checklist and
+local smoke-testing flow.
 
 ## License
 
