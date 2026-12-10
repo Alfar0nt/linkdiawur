@@ -100,7 +100,80 @@ Failure modes the tests/hand-checks must pin:
 
 1. Empty list → shows empty state, not a blank/loading spinner forever.
 2. Expired link → badge `Expired`, excluded from `Active` filter, still visible in `All`.
-3. Invalid/malicious link or slug (e.g. `javascript:`, spaces, >10 chars) → rejected with inline error, never inserted.
+3. Invalid/malicious link or slug (e.g. `javascript:`, spaces, >32 chars) → rejected with inline error, never inserted.
 4. Very long destination URL → row wraps/truncates without breaking layout.
 5. Custom slug that already exists → DB unique violation surfaced as a friendly error.
 6. Mobile viewport (≤390px) → shell, list, and dialogs remain usable.
+
+---
+
+# DESIGN — Cycle 2: Shortlink Sort
+
+Approved scope: a **single two-state sort** (Newest / Oldest) on the dashboard list.
+Plan: `docs/superpowers/plans/2026-12-10-shortlink-sort.md`.
+
+## Intent
+
+Owner wants to flip the dashboard list between newest-first and oldest-first
+with one click. The list already renders newest-first (`refresh()` orders by
+`created_at desc`), so "oldest" is the genuinely new capability.
+
+## Goals
+
+- Toggle the list order between `created_at` descending and ascending
+- Default stays `Newest` → today's behaviour is unchanged for anyone who ignores it
+- New link created while `Oldest` is active still lands in its correct position
+
+## Non-goals
+
+Multi-column sort, a dropdown of sort keys, sorting by `short` / `expire` / `link`,
+persisting the choice (`localStorage` / URL query), server-side pagination,
+sortable table headers.
+
+## Anti-goals
+
+- Reordering the `links` state array itself (a second source of truth that
+  `create()`/`update()`/`remove()` would then have to keep in sync).
+- Any DB change: `created_at` already exists, and the full list is already
+  client-side, so sorting never needs a query.
+
+## Constraints
+
+- **No database migration.** `supabase/migrations/20251210120000_init.sql:11`
+  already has `created_at timestamp with time zone not null default now()`.
+- No new runtime dependencies.
+- Sort is expressed as a `computed`, so it never mutates `useState` data.
+
+## Approaches considered
+
+- **A. Sort client-side in a `computed`, driven by a two-state control.** Chosen —
+  every row is already in memory, so the sort is a pure re-order before `.slice()`.
+- **B. Re-query Supabase with `.order('created_at', { ascending })` per toggle.**
+  Rejected — an extra round trip and a loading flicker to re-sort data already held.
+- **C. Clickable column headers.** Rejected — `LinkItem` is a card list, not a
+  table; making it one would rewrite the layout for no usability gain.
+
+## Chosen design
+
+`composables/useShortlinks.ts` exports `sortShortlinks(rows, order)` — a pure
+function returning a new array, ordering by the `created_at` **instant**
+(`Date.parse`, not string comparison, because offsets can differ) with an `id`
+tie-break so identical timestamps never shuffle between renders.
+
+`components/ShortlinkList.vue` holds `sortOrder: Ref<'newest' | 'oldest'>`
+(default `'newest'`), derives `sortedLinks = sortShortlinks(filteredLinks, sortOrder)`,
+and paginates that. `pageCount` and `visibleLinks` both read `sortedLinks`;
+changing sort resets `page` to 1, like the existing filter and search do.
+
+Control: a second `role="group"` button row next to the All/Active/Expired
+filters, with the same `aria-pressed` pressed-state styling. Rendered as two
+options rather than one flipping button, so the label always states the current
+order instead of the action — and it reuses the existing filter markup pattern.
+
+## Review Focus
+
+1. Changing sort while on page 3 → back to page 1, never an empty page.
+2. Two rows sharing a `created_at` → stable order across renders (`id` tie-break).
+3. `created_at` with a non-UTC offset → ordered by instant, not by text.
+4. Toggling sort must not mutate the `links` state array.
+5. Sorting a filtered-to-zero list → still the "no match" message, `pageCount` ≥ 1.
