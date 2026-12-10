@@ -17,6 +17,7 @@ test('parseShortlinkForm rejects malicious URLs, whitespace, and overlong slugs'
   for (const link of ['javascript:alert(1)', 'https://exa mple.com', 'ftp://example.com', 'not a url']) {
     expect(parseShortlinkForm({ short: 'ok', link }).ok).toBe(false)
   }
-  expect(parseShortlinkForm({ short: 'this-is-way-too-long', link: 'https://example.com' }).ok).toBe(false)
+  expect(parseShortlinkForm({ short: 'a'.repeat(32), link: 'https://example.com' }).ok).toBe(true)
+  expect(parseShortlinkForm({ short: 'a'.repeat(33), link: 'https://example.com' }).ok).toBe(false)
   expect(parseShortlinkForm({ short: 'has space', link: 'https://example.com' }).ok).toBe(false)
 })

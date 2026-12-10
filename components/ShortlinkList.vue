@@ -173,7 +173,7 @@ main.shortlink-dashboard.mx-auto.flex.w-full.max-w-4xl.flex-col.p-4
       h2.mb-3.text-lg.font-medium Create shortlink
       label.block(for="create-short") Short code (leave unchanged for generated code)
       div.my-1.flex.gap-2
-        input#create-short(v-model="createShort" @input="generatedShort = false" maxlength="10" autocomplete="off" class="min-w-0 flex-1 rounded-md bg-zinc-700 p-2 text-white")
+        input#create-short(v-model="createShort" @input="generatedShort = false" maxlength="32" autocomplete="off" class="min-w-0 flex-1 rounded-md bg-zinc-700 p-2 text-white")
         AppButton(type="button" variant="ghost" size="sm" @click="regenerate") Regenerate
       label.mt-2.block(for="create-link") Destination URL
       textarea#create-link(v-model="createLink" rows="2" class="mt-1 w-full break-all rounded-md bg-zinc-700 p-2 text-white" placeholder="https://example.com")
@@ -205,7 +205,7 @@ main.shortlink-dashboard.mx-auto.flex.w-full.max-w-4xl.flex-col.p-4
         HeadlessDialogTitle(class="mb-4 text-xl font-semibold") Edit Shortlink
         template(v-if="editingLink")
           label.block(for="edit-short") Short code
-          input#edit-short(v-model="editingLink.short" maxlength="10" class="my-1 w-full rounded-md bg-zinc-700 p-2 text-white")
+          input#edit-short(v-model="editingLink.short" maxlength="32" class="my-1 w-full rounded-md bg-zinc-700 p-2 text-white")
           label.mt-2.block(for="edit-link") Destination URL
           textarea#edit-link(v-model="editingLink.link" rows="3" class="my-1 w-full break-all rounded-md bg-zinc-700 p-2 text-white")
           label.mt-2.block(for="edit-expire") Expiry (optional)

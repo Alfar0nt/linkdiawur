@@ -8,7 +8,7 @@ type ShortlinkUpdate = Database['public']['Tables']['shortlinks']['Update']
 type LinkInput = Pick<ShortlinkInsert, 'link' | 'expire'> & { short?: string }
 type LinkPatch = Pick<ShortlinkUpdate, 'short' | 'link' | 'expire'>
 
-const slugSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,10}$/, 'Use 1–10 letters, numbers, hyphens, or underscores')
+const slugSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,32}$/, 'Use 1–32 letters, numbers, hyphens, or underscores')
 const urlSchema = z.string().min(1, 'Destination URL is required').refine((value) => {
   if (/\s/.test(value)) {
     return false

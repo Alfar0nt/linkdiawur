@@ -10,7 +10,7 @@ All notable changes to Diawur Link will be documented in this file.
 - Loading skeleton, empty, and error states for the shortlink list
 - Search + status filter (All/Active/Expired) + client-side pagination (10/page)
 - Create form: auto-generated 2-char code with regenerate, optional custom slug,
-  Zod validation (slug `^[a-zA-Z0-9_-]{1,10}$`, `http(s)` URL, no whitespace)
+  Zod validation (slug `^[a-zA-Z0-9_-]{1,32}$`, `http(s)` URL, no whitespace)
 - Edit dialog can now set/change/clear the expiry date (previously unchecked)
 - Link rows show the full short URL, destination, expiry, and an
   `Active`/`Expired` badge with accessible copy/open/edit/QR/delete actions
