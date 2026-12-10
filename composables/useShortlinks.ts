@@ -42,8 +42,16 @@ export function sortShortlinks<T extends { created_at: string; id: string }> (ro
   }
   return [...rows].sort((a, b) => {
     const diff = instant(a.created_at) - instant(b.created_at)
-    return diff ? sign * diff : (a.id < b.id ? -1 : 1)
+    return diff ? sign * diff : (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
   })
+}
+
+export function pageCountFor (total: number, pageSize: number) {
+  return Math.max(1, Math.ceil(total / pageSize))
+}
+
+export function clampPage (page: number, pageCount: number) {
+  return Math.min(Math.max(page, 1), pageCount)
 }
 
 function friendlyError (error: { code?: string; message?: string }, customSlug = false) {

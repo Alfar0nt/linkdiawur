@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import { nanoid } from 'nanoid'
-import { isExpired, parseShortlinkForm, sortShortlinks } from '@/composables/useShortlinks'
+import { clampPage, isExpired, pageCountFor, parseShortlinkForm, sortShortlinks } from '@/composables/useShortlinks'
 import type { SortOrder } from '@/composables/useShortlinks'
 import type { Database } from '@/types/supabase'
 
@@ -37,8 +37,11 @@ const filteredLinks = computed(() => {
   })
 })
 const sortedLinks = computed(() => sortShortlinks(filteredLinks.value, sortOrder.value))
-const pageCount = computed(() => Math.max(1, Math.ceil(sortedLinks.value.length / pageSize)))
-const visibleLinks = computed(() => sortedLinks.value.slice((page.value - 1) * pageSize, page.value * pageSize))
+const pageCount = computed(() => pageCountFor(sortedLinks.value.length, pageSize))
+const visibleLinks = computed(() => {
+  const current = clampPage(page.value, pageCount.value)
+  return sortedLinks.value.slice((current - 1) * pageSize, current * pageSize)
+})
 watch([filteredLinks, pageCount], () => {
   page.value = Math.min(page.value, pageCount.value)
 })
@@ -200,7 +203,7 @@ main.shortlink-dashboard.mx-auto.flex.w-full.max-w-4xl.flex-col.p-4
     ul.space-y-3
       LinkItem(v-for="shortlink in visibleLinks" :key="shortlink.id" :shortlink="shortlink" :domain="domain" @copy="copy" @edit="startEditing" @qr="setQrcode" @delete="deleteLink")
     nav.mt-4.flex.items-center.justify-between(aria-label="Shortlink pages")
-      span.text-sm.text-zinc-400 Page {{ page }} of {{ pageCount }} · {{ filteredLinks.length }} links
+      span.text-sm.text-zinc-400 Page {{ clampPage(page, pageCount) }} of {{ pageCount }} · {{ filteredLinks.length }} links
       div.flex.gap-2
         AppButton(type="button" variant="ghost" size="sm" :disabled="page <= 1" @click="page--") Previous
         AppButton(type="button" variant="ghost" size="sm" :disabled="page >= pageCount" @click="page++") Next

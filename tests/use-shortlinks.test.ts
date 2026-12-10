@@ -1,7 +1,7 @@
 // @ts-nocheck — Bun test globals/types are not part of the Nuxt tsconfig
 
 import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { sortShortlinks, useShortlinks } from '../composables/useShortlinks'
+import { clampPage, pageCountFor, sortShortlinks, useShortlinks } from '../composables/useShortlinks'
 
 const originalUseState = globalThis.useState
 const originalUseSupabaseClient = globalThis.useSupabaseClient
@@ -87,6 +87,18 @@ test('sortShortlinks orders by instant with a stable id tie-break', () => {
   expect(sortShortlinks(rows, 'newest').map(row => row.id)).toEqual(['a', 'c', 'b'])
   expect(sortShortlinks(rows, 'oldest').map(row => row.id)).toEqual(['b', 'a', 'c'])
   expect(rows.map(row => row.id)).toEqual(snapshot)
+  // an unparseable timestamp sorts as instant 0 (oldest), keeping the order deterministic
+  expect(sortShortlinks([...rows, { id: 'z', created_at: 'not-a-date' }], 'oldest').map(row => row.id)).toEqual(['z', 'b', 'a', 'c'])
+})
+
+test('pageCountFor and clampPage keep pagination in range', () => {
+  expect(pageCountFor(0, 10)).toBe(1)
+  expect(pageCountFor(10, 10)).toBe(1)
+  expect(pageCountFor(11, 10)).toBe(2)
+  // Review Focus #1: a page-3 position after the filtered list shrank to one page
+  expect(clampPage(3, 1)).toBe(1)
+  expect(clampPage(0, 2)).toBe(1)
+  expect(clampPage(2, 2)).toBe(2)
 })
 
 afterEach(() => {

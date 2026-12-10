@@ -200,10 +200,14 @@ Expected: all exit 0.
 
 - [ ] **Step 6: Hand-check Review Focus #1 and #5**
 
-With more than 10 rows on `develop`: filter/search down to <10 results, go to
-page 2, then switch to `Oldest` → the page resets to 1 and rows render (never a
-blank list). Then type a search matching nothing and toggle the sort → the
-"No links match this search or filter." message stays and `Page 1 of 1` holds.
+The page-clamp rules are pinned by the tests in Task 1
+(`pageCountFor`/`clampPage`); what remains is confirming the wiring in a real
+authed session. With more than 10 rows on `develop`: filter/search down to
+<10 results, go to page 2, then switch to `Oldest` → the page resets to 1 and
+rows render (never a blank list). Then type a search matching nothing and
+toggle the sort → the "No links match this search or filter." message stays
+and no error appears. (The pagination `nav` is not rendered when there are no
+matches — it lives inside `div(v-if="links.length && filteredLinks.length")`.)
 
 - [ ] **Step 7: Commit**
 
