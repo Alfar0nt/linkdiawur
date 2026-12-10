@@ -1,5 +1,9 @@
 # Dashboard Usability & Structure Refresh — Implementation Plan
 
+> **Status:** completed (Cycle 1). Cycle 2 (shortlink sort) is planned and
+> executed in `docs/superpowers/plans/2026-12-10-shortlink-sort.md`; the
+> `{1,10}` slug rule and "no test framework" notes below are historical.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: use `superpowers:subagent-driven-development`
 > (recommended) or `superpowers:executing-plans` to implement this plan task-by-task.
 > Steps use checkbox (`- [ ]`) syntax for tracking.

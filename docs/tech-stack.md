@@ -37,7 +37,7 @@ Single table: `shortlinks`
 |---|---|---|
 | `id` | `uuid` | Primary key, auto-generated |
 | `created_at` | `timestamptz` | Default: `now()` |
-| `short` | `text` | Unique, 2-char nanoid |
+| `short` | `text` | Unique; auto-generated 2-char nanoid, or a custom slug of 1–32 chars |
 | `link` | `text` | Destination URL |
 | `expire` | `timestamptz` | Nullable, optional expiration |
 
@@ -61,8 +61,9 @@ Single table: `shortlinks`
 
 | Tool | Purpose |
 |---|---|
-| [Bun](https://bun.sh) | Package manager and runtime |
+| [Bun](https://bun.sh) | Package manager, runtime, and test runner (`bun test`) |
 | [ESLint](https://eslint.org) | Code linting |
+| [vue-tsc](https://github.com/vuejs/language-tools) | Type checking via `nuxi typecheck` (pinned `^2`) |
 | [Nuxt DevTools](https://devtools.nuxt.com) | Development debugging |
 
 ## Architecture Diagram

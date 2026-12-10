@@ -37,7 +37,8 @@ Focus: dashboard UX + lightweight features + repo structure. See `.ai/DESIGN.md`
 ## Out of scope (deferred, YAGNI for a personal tool)
 
 Click analytics, rate limiting, bulk CSV import/export, API-key management UI,
-test framework, custom 404 configuration.
+an external test framework, custom 404 configuration. (Pure-logic tests use
+Bun's built-in runner — no framework was added.)
 
 ## Success
 

@@ -51,9 +51,20 @@ bun run typecheck
 ```
 
 Catches: wrong types, missing properties, mismatched function signatures — without running the app.
-Requires no environment; runs `vue-tsc --noEmit` on all Nuxt source files.
+Requires no environment; runs `nuxi typecheck` (backed by `vue-tsc`) on all Nuxt source files.
+`vue-tsc` is pinned to `^2` — the old `1.8.27` crashes on Node 24 / TypeScript 5.9.
 
-### 3. Build (slow — full production build)
+### 3. Tests (fast — Bun's built-in runner)
+
+```bash
+bun test
+```
+
+Catches: broken validation, sorting, and pagination rules, reactive CRUD state.
+The suite is pure-logic (`tests/*.test.ts`) — it stubs `useState`/`useSupabaseClient`
+and needs no `.env` or running server.
+
+### 4. Build (slow — full production build)
 
 ```bash
 bun run build
@@ -63,13 +74,14 @@ Catches: bundling failures, missing dependencies, module resolution errors.
 
 Note: locally the build uses the default `node-server` preset and outputs to `.output/`. The `vercel` preset is **auto-detected** in Vercel's environment (no hardcoded preset in `nuxt.config.ts`), so don't build with a Vercel output locally just to smoke-test.
 
-### 4. One-liner (all three at once)
+### 5. One-liner (typecheck + build)
 
 ```bash
 bun run check
 ```
 
-Runs `typecheck` then `build` sequentially. Good as a final gate before pushing.
+Runs `typecheck` then `build` sequentially. Good as a final gate before pushing —
+remember it does **not** run `bun test`.
 
 ## Notes
 
@@ -94,9 +106,10 @@ Visit `http://localhost:3000` and test:
 | Visit `/{short}` (invalid code) | Redirects to default (`useExternalRedirect` default URL) |
 | Visit `/{short}` (expired code) | Redirects to default URL |
 | `/dashboard` (unauthenticated) | Shows "Authenticate with GitHub" button |
-| `/dashboard` (after auth) | Shows `ShortlinkList` with create/edit/search |
+| `/dashboard` (after auth) | Shows `ShortlinkList`: create/edit/delete, search, status filter, `Newest`/`Oldest` sort, pagination, QR |
 | `POST /api/new?link=<url>` with `apikey` header | Returns `{ status: 200, newShortlink: "..." }` |
-| `POST /api/new?link=<url>` without `apikey` | Returns `{ status: 500 }` with error |
+| `POST /api/new?link=<url>` without `apikey` | Returns `{ status: 400, message: "Error! Missing link parameter!" }` |
+| `POST /api/new?link=javascript:alert(1)` | Returns `{ status: 400 }` — only `http`/`https` URLs are accepted |
 
 For dev-server testing (hot reload, no build):
 

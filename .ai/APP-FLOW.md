@@ -32,8 +32,13 @@
 
 1. `/dashboard` → `useSupabaseUser()`.
 2. Not authed → "Authenticate with GitHub" button → `signInWithOAuth`.
-3. Authed → `ShortlinkList`: search, create, list; row actions Copy/Edit/QR.
-4. Edit dialog → update/delete. Create form → insert with optional expiry.
+3. Authed → `ShortlinkList`: create (auto code or custom slug), search, status
+   filter (All/Active/Expired), `Newest`/`Oldest` sort, 10-per-page pagination;
+   row actions Copy/Open/Edit/QR/Delete.
+4. Edit dialog → change short code, destination, or expiry (set/change/clear);
+   delete from the same dialog. Create form → insert with optional expiry.
+   Sort and filter reset the page to 1; the visible page is clamped to the
+   page count.
 
 ## Flow: auth
 

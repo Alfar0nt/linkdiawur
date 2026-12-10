@@ -69,7 +69,7 @@ pagination (page size 10), and loading/empty/error branches.
 tooltips and hover/focus states.
 
 **Create.** Inline form: auto-generated 2-char code with a regenerate button,
-optional custom slug (validated: `^[a-zA-Z0-9_-]{1,10}$`, uniqueness by DB
+optional custom slug (validated: `^[a-zA-Z0-9_-]{1,32}$` since Cycle 2, uniqueness by DB
 constraint), URL validation via Zod, inline errors, disabled submit while saving.
 
 **Edit.** Dialog adds the expiry field (PrimeVue Calendar) alongside short/link.

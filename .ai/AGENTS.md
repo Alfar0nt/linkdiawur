@@ -37,18 +37,26 @@ See `docs/tech-stack.md` for full details.
 │   └── dashboard.vue       # Auth + shortlink management
 ├── components/
 │   ├── RedirectView.vue    # Core redirect logic (Supabase lookup)
-│   ├── ShortlinkList.vue   # Dashboard CRUD + search + QR
-│   └── LinkItem.vue        # Single link row component
+│   ├── ShortlinkList.vue   # Dashboard CRUD, search, filter, sort, paginate, QR
+│   ├── LinkItem.vue        # Single link row component
+│   ├── AppButton.vue       # Button primitive (variants, loading state)
+│   └── AppToast.vue        # Toast renderer (aria-live)
 ├── composables/
-│   └── useExternalRedirect.ts  # SSR/client redirect helper
+│   ├── useExternalRedirect.ts  # SSR/client redirect helper (navigateTo)
+│   ├── useShortlinks.ts    # Reactive list state + CRUD + sort/page helpers
+│   └── useToast.ts         # Toast queue
 ├── server/api/
 │   └── new.post.ts         # API endpoint for creating shortlinks
-├── supabase/functions/
-│   ├── _shared/cors.ts     # CORS + admin Supabase client
-│   └── newShortlink/index.ts  # Edge function for API key validation
+├── supabase/
+│   ├── functions/
+│   │   ├── _shared/cors.ts     # CORS + admin Supabase client
+│   │   └── newShortlink/index.ts  # Edge function for API key validation
+│   └── migrations/         # Version-controlled schema + RLS (idempotent)
+├── tests/                  # Bun pure-logic tests (validation, CRUD, sort, toast)
 ├── types/
 │   ├── env.d.ts            # Shortlink interface
 │   └── supabase.ts         # Supabase Database types (shortlinks table)
+├── .github/workflows/ci.yml  # lint + typecheck + build on Bun
 ├── nuxt.config.ts          # Nuxt config (Vercel preset, modules)
 └── package.json
 ```
@@ -70,7 +78,8 @@ See `docs/tech-stack.md` for full details.
 
 ### Dashboard
 1. `pages/dashboard.vue` handles GitHub OAuth via Supabase
-2. `components/ShortlinkList.vue` provides full CRUD, search, QR codes
+2. `components/ShortlinkList.vue` provides full CRUD, search, status filter,
+   `Newest`/`Oldest` sort, pagination, and QR codes
 3. Row-level security enforced via Supabase RLS policies
 
 ## Environment Variables
@@ -104,7 +113,7 @@ Edit `types/supabase.ts` to match any schema changes. The only table is `shortli
 - Styling uses **SCSS** + **TailwindCSS** utility classes
 - Components use Vue 3 `<script setup>` with TypeScript
 - Server code uses Nuxt 3 event handlers (`defineEventHandler`)
-- No test framework is currently configured
+- Tests use Bun's built-in runner (`bun test`) over pure-logic modules in `tests/`
 
 ## Testing & Quality Gates
 
@@ -113,8 +122,9 @@ Run these before any commit or push (details in `docs/TESTING.md`):
 ```bash
 bun run lint        # style + code quality
 bun run typecheck   # type safety
+bun test            # pure-logic tests (Bun's built-in runner)
 bun run build       # full production build (what Vercel runs)
-bun run check       # typecheck + build in one command
+bun run check       # typecheck + build in one command (does NOT run tests)
 ```
 
 - The `supabase/functions/` Deno edge functions are **excluded** from typecheck and lint via `tsconfig.json` and `.eslintignore`.
